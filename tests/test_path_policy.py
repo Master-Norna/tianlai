@@ -333,6 +333,31 @@ class InputPathPolicyTests(unittest.TestCase):
                 policy = discover_mcp_input_policy(layout=_layout(home))
                 self.assertEqual(policy.resolve_file(secret), secret.resolve())
 
+    def test_aliased_runtime_home_does_not_make_default_output_explicit(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            home = base / "project"
+            home.mkdir()
+            outside = base / "outside"
+            outside.mkdir()
+            source = outside / "score.mid"
+            source.write_bytes(b"MThd")
+            alias = base / "alias"
+            try:
+                _make_directory_link(alias, home)
+                _make_directory_link(home / "output", outside)
+            except OSError as exc:
+                self.skipTest(f"filesystem links are unavailable: {exc}")
+
+            with patch.dict(os.environ, {}, clear=True):
+                policy = discover_mcp_input_policy(layout=_layout(alias))
+                self.assertNotIn(outside.resolve(), policy.allowed_roots)
+                with self.assertRaises(InputPathPolicyError) as caught:
+                    policy.resolve_file(alias / "output" / source.name)
+                self.assertEqual(
+                    caught.exception.code, "input_path.outside_allowed_roots"
+                )
+
     def test_separately_configured_existing_output_is_allowed(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
