@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
+
+import pytest
 from pathlib import Path
 
 from tianlai.analysis_cache import CollaborationAnalysisCache
@@ -63,3 +66,36 @@ def test_analysis_cache_store_keeps_strict_identity_keys(tmp_path: Path) -> None
         payload={"value": 1},
     )
     assert result.status == "invalid_input"
+
+
+def test_analysis_cache_reads_through_bounded_verified_descriptor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import tianlai.analysis_cache as module
+
+    cache = CollaborationAnalysisCache(tmp_path / "analysis")
+    identity = {"version": 1}
+    assert cache.store(identity, kind="test", payload={"value": 1}).status == "stored"
+    real_read = module.read_plain_file_bytes
+    calls = []
+
+    def observed_read(path, *, maximum_bytes):
+        calls.append((path, maximum_bytes))
+        return real_read(path, maximum_bytes=maximum_bytes)
+
+    monkeypatch.setattr(module, "read_plain_file_bytes", observed_read)
+    assert cache.load(identity, kind="test").hit
+    assert len(calls) == 1
+    assert calls[0][1] == module._MAX_ENTRY_BYTES
+
+
+def test_analysis_cache_rejects_hardlinked_entry(tmp_path: Path) -> None:
+    cache = CollaborationAnalysisCache(tmp_path / "analysis")
+    identity = {"version": 1}
+    assert cache.store(identity, kind="test", payload={"value": 1}).status == "stored"
+    entry = next((tmp_path / "analysis").rglob("*.json"))
+    try:
+        os.link(entry, tmp_path / "alias.json")
+    except OSError as exc:
+        pytest.skip(f"hardlinks unavailable: {exc}")
+    assert cache.load(identity, kind="test").status == "corrupt"
