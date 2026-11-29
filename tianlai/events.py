@@ -184,6 +184,8 @@ def parse_performance_document(data: dict[str, Any]) -> PerformanceDocument:
                 raise ValueError("pitch_hz must be positive")
             if "midi_note" in payload:
                 payload["midi_note"] = _finite_float(payload["midi_note"], "midi_note")
+                # Reject an unrepresentable pitch before invoking any backend.
+                tuning.note_to_hz(payload["midi_note"])
             payload["velocity"] = _unit_float(payload.get("velocity", 0.8), "velocity")
         elif event_type == "note_off":
             note_id = _required_integer(
@@ -214,15 +216,15 @@ def parse_performance_document(data: dict[str, Any]) -> PerformanceDocument:
                     payload["release_velocity"], "release_velocity"
                 )
         elif event_type == "control":
-            name = str(payload.get("name", ""))
-            if not name:
-                raise ValueError("control requires a non-empty name")
+            name = payload.get("name")
+            if not isinstance(name, str) or not name:
+                raise ValueError("control requires a non-empty string name")
             payload["name"] = name
             payload["value"] = _unit_float(payload.get("value"), "control value")
         elif event_type == "articulation":
-            name = str(payload.get("name", ""))
-            if not name:
-                raise ValueError("articulation requires a non-empty name")
+            name = payload.get("name")
+            if not isinstance(name, str) or not name:
+                raise ValueError("articulation requires a non-empty string name")
             payload["name"] = name
         events.append(
             PerformanceEvent(
