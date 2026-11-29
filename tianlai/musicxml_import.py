@@ -338,8 +338,17 @@ def _clean_identifier(text: str, fallback: str) -> str:
 
 
 def _fraction(text: str, label: str, *, positive: bool = False) -> Fraction:
+    raw = text.strip()
+    # Fraction accepts scientific notation, including tiny strings that
+    # expand to enormous integers. Limit the operand before constructing it.
+    if len(raw) > 128:
+        raise ValueError(f"{label} 数值长度超过安全上限")
     try:
-        value = Fraction(text.strip())
+        if "e" in raw.lower():
+            exponent = int(raw.lower().partition("e")[2])
+            if abs(exponent) > 128:
+                raise ValueError(f"{label} 指数超过安全上限")
+        value = Fraction(raw)
     except (ValueError, ZeroDivisionError) as exc:
         raise ValueError(f"{label} 不是有效数值: {text!r}") from exc
     if positive and value <= 0:
