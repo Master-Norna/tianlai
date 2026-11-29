@@ -141,8 +141,10 @@ def _open_plain_file(
         _require_plain_status(canonical_before)
         if not _same_object(before, canonical_before):
             raise OSError("file identity changed while resolving")
+        # A regular file can be replaced by a FIFO between lstat and open.
+        # On POSIX, nonblocking open lets fstat reject it without waiting for a writer.
         flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
-        flags |= getattr(os, "O_NOFOLLOW", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         descriptor = os.open(path, flags)
     except OSError:
         raise
@@ -347,7 +349,7 @@ def revalidate_plain_file(identity: PlainFileIdentity) -> Path:
     before = os.lstat(identity.path)
     _require_plain_status(before)
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
-    flags |= getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     descriptor = os.open(identity.path, flags)
     try:
         current = os.fstat(descriptor)
