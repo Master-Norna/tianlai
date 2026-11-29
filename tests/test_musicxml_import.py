@@ -965,3 +965,24 @@ class MusicXMLImportTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_normalise_tempo_position_does_not_scan_dense_meter_map():
+    from fractions import Fraction
+    from tianlai.musicxml_import import _normalise_position
+
+    class DenseMeters(dict):
+        def __iter__(self):
+            raise AssertionError("dense meter lookup must not scan the mapping")
+
+    meters = DenseMeters({bar: (4, 4) for bar in range(1, 1001)})
+    meters[2] = (3, 4)
+    assert _normalise_position(1, Fraction(1), meters, 1000) == (1, Fraction(1))
+    assert _normalise_position(1, Fraction(8), meters, 1000) == (3, Fraction(1))
+
+
+def test_normalise_tempo_position_preserves_sparse_meter_fallback():
+    from fractions import Fraction
+    from tianlai.musicxml_import import _normalise_position
+
+    assert _normalise_position(2, Fraction(4), {1: (3, 4)}, 4) == (3, Fraction(1))
