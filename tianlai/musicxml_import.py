@@ -1594,7 +1594,10 @@ def _normalise_position(
     measures: int,
 ) -> tuple[int, Fraction]:
     while bar < measures:
-        numerator, denominator = meters.get(bar, meters[max(meters)])
+        meter = meters.get(bar)
+        if meter is None:
+            meter = meters[max(meters)]
+        numerator, denominator = meter
         width = Fraction(numerator * 4, denominator)
         if offset < width:
             break
