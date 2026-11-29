@@ -322,10 +322,18 @@ def discover_mcp_input_policy(
     runtime = layout or discover_runtime_layout(start=start)
     home = _canonical_directory(runtime.home, source="Tianlai runtime home")
     defaults: list[Path] = [home]
-    for conventional in (home / "乐谱", home / "examples"):
+    # Conventional subdirectories are diagnostic roots, not permission
+    # grants. A symlink/junction there must not implicitly trust its target.
+    conventional_roots = [home / "乐谱", home / "examples"]
+    if runtime.output == home / "output":
+        conventional_roots.append(runtime.output)
+    for conventional in conventional_roots:
         if conventional.is_dir():
-            defaults.append(conventional.resolve(strict=True))
-    if runtime.output.is_dir():
+            resolved = conventional.resolve(strict=True)
+            if _is_within(resolved, home):
+                defaults.append(resolved)
+    # An explicitly selected output directory may live outside home.
+    if runtime.output != home / "output" and runtime.output.is_dir():
         defaults.append(runtime.output.resolve(strict=True))
 
     extensions = _environment_roots(os.environ.get(INPUT_ROOTS_ENV))
