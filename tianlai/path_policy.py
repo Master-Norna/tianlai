@@ -325,15 +325,19 @@ def discover_mcp_input_policy(
     # Conventional subdirectories are diagnostic roots, not permission
     # grants. A symlink/junction there must not implicitly trust its target.
     conventional_roots = [home / "乐谱", home / "examples"]
-    if runtime.output == home / "output":
-        conventional_roots.append(runtime.output)
+    # Compare against the original layout home, not the canonical home:
+    # Windows may expand a short-name alias when canonicalising home.
+    # Resolve the output target only after determining its provenance.
+    implicit_output = runtime.output == runtime.home / "output"
+    if implicit_output:
+        conventional_roots.append(home / "output")
     for conventional in conventional_roots:
         if conventional.is_dir():
             resolved = conventional.resolve(strict=True)
             if _is_within(resolved, home):
                 defaults.append(resolved)
     # An explicitly selected output directory may live outside home.
-    if runtime.output != home / "output" and runtime.output.is_dir():
+    if not implicit_output and runtime.output.is_dir():
         defaults.append(runtime.output.resolve(strict=True))
 
     extensions = _environment_roots(os.environ.get(INPUT_ROOTS_ENV))
