@@ -170,3 +170,31 @@ def test_open_race_rejects_replaced_path(
     monkeypatch.setattr(os, "open", racing_open)
     with pytest.raises(OSError, match="identity changed"):
         read_plain_file_bytes(target, maximum_bytes=1024)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo") or not hasattr(os, "O_NONBLOCK"),
+                    reason="POSIX FIFOs are required")
+@pytest.mark.parametrize("revalidate", [False, True])
+def test_open_race_rejects_fifo_without_blocking(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, revalidate: bool
+) -> None:
+    target = tmp_path / "state.json"
+    target.write_bytes(b"{}")
+    identity, _ = read_plain_file_bytes(target, maximum_bytes=1024)
+    target = identity.path
+    original_open = os.open
+
+    def racing_open(path: object, flags: int, *args: object, **kwargs: object) -> int:
+        if Path(path) == target:
+            # Assert before opening so a regression cannot hang the test.
+            assert flags & os.O_NONBLOCK
+            target.unlink()
+            os.mkfifo(target)
+        return original_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", racing_open)
+    with pytest.raises(OSError, match="not a regular file"):
+        if revalidate:
+            revalidate_plain_file(identity)
+        else:
+            read_plain_file_bytes(target, maximum_bytes=1024)
