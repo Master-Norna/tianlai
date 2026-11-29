@@ -19,6 +19,7 @@ from typing import Any, Mapping
 from weakref import WeakValueDictionary
 
 from .canonical_json import canonical_json_bytes
+from .plain_file import PlainFileShapeError, read_plain_file_bytes
 from .render_lock import RenderLockError, acquire_render_lock
 from .stem_cache import _canonical_cache_identity_bytes
 
@@ -295,8 +296,11 @@ class CollaborationAnalysisCache:
                 )
             if status.st_size > _MAX_ENTRY_BYTES:
                 raise _InvalidDocument("entry exceeds the size limit")
+            _identity, raw = read_plain_file_bytes(
+                path, maximum_bytes=_MAX_ENTRY_BYTES
+            )
             payload, payload_canonical = _validate_entry(
-                _strict_json(path.read_bytes()),
+                _strict_json(raw),
                 key=key,
                 kind=kind,
                 identity_canonical=identity_canonical,
@@ -305,6 +309,8 @@ class CollaborationAnalysisCache:
                 AnalysisCacheLookup("hit", payload=payload),
                 payload_canonical,
             )
+        except PlainFileShapeError as exc:
+            return AnalysisCacheLookup("corrupt", reason=str(exc)), None
         except (OSError, PermissionError) as exc:
             return (
                 AnalysisCacheLookup(
