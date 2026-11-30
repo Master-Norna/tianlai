@@ -17,7 +17,13 @@ class EqualTemperament:
     def note_to_hz(self, midi_note: float) -> float:
         if not math.isfinite(midi_note):
             raise ValueError("midi_note must be finite")
-        return self.a4_hz * (2.0 ** ((midi_note - 69.0) / 12.0))
+        try:
+            frequency = self.a4_hz * (2.0 ** ((midi_note - 69.0) / 12.0))
+        except OverflowError as exc:
+            raise ValueError("midi_note must produce a positive finite frequency") from exc
+        if not math.isfinite(frequency) or frequency <= 0.0:
+            raise ValueError("midi_note must produce a positive finite frequency")
+        return frequency
 
     def cents_between(self, lower_hz: float, upper_hz: float) -> float:
         if lower_hz <= 0.0 or upper_hz <= 0.0:

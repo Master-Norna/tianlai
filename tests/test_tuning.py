@@ -18,6 +18,12 @@ class EqualTemperamentTests(unittest.TestCase):
         tuning = EqualTemperament(440.0)
         self.assertAlmostEqual(tuning.note_to_hz(69.5), 440.0 * math.sqrt(2 ** (1 / 12)))
 
+    def test_unrepresentable_note_frequency_is_rejected(self) -> None:
+        for a4_hz, note in ((440.0, 1e308), (440.0, -1e308), (1e308, 81.0)):
+            with self.subTest(a4_hz=a4_hz, note=note):
+                with self.assertRaisesRegex(ValueError, "positive finite frequency"):
+                    EqualTemperament(a4_hz).note_to_hz(note)
+
 
 if __name__ == "__main__":
     unittest.main()

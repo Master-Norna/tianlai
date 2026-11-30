@@ -215,6 +215,25 @@ class PerformanceDocumentTests(unittest.TestCase):
                 }
             )
 
+    def test_control_and_articulation_names_must_be_strings(self) -> None:
+        for event_type in ("control", "articulation"):
+            for name in (None, True, 42, [], {}, ""):
+                with self.subTest(event_type=event_type, name=name):
+                    event = {"time": 0, "type": event_type, "name": name}
+                    if event_type == "control":
+                        event["value"] = 0.5
+                    with self.assertRaisesRegex(ValueError, "non-empty string name"):
+                        parse_performance_document({"events": [event]})
+
+    def test_unrepresentable_midi_pitch_is_rejected_during_parsing(self) -> None:
+        for a4_hz, note in ((440.0, 1e308), (440.0, -1e308), (1e308, 81.0)):
+            with self.subTest(a4_hz=a4_hz, note=note):
+                with self.assertRaisesRegex(ValueError, "positive finite frequency"):
+                    parse_performance_document({
+                        "tuning": {"a4_hz": a4_hz},
+                        "events": [{"type": "note_on", "note_id": 1, "midi_note": note}],
+                    })
+
 
 if __name__ == "__main__":
     unittest.main()
