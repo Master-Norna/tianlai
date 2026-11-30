@@ -302,6 +302,62 @@ class InputPathPolicyTests(unittest.TestCase):
                 actual.resolve(),
             )
 
+    def test_linked_conventional_directories_do_not_extend_default_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            home = base / "project"
+            home.mkdir()
+            outside = base / "outside"
+            outside.mkdir()
+            secret = outside / "score.mid"
+            secret.write_bytes(b"MThd")
+            for name in ("乐谱", "examples", "output"):
+                try:
+                    _make_directory_link(home / name, outside)
+                except OSError as exc:
+                    self.skipTest(f"filesystem links are unavailable: {exc}")
+
+            with patch.dict(os.environ, {}, clear=True):
+                policy = discover_mcp_input_policy(layout=_layout(home))
+                self.assertNotIn(outside.resolve(), policy.allowed_roots)
+                for name in ("乐谱", "examples", "output"):
+                    with self.subTest(name=name):
+                        with self.assertRaises(InputPathPolicyError) as caught:
+                            policy.resolve_file(home / name / secret.name)
+                        self.assertEqual(
+                            caught.exception.code, "input_path.outside_allowed_roots"
+                        )
+
+            # The same directory remains available through explicit opt-in.
+            with patch.dict(os.environ, {INPUT_ROOTS_ENV: str(outside)}, clear=True):
+                policy = discover_mcp_input_policy(layout=_layout(home))
+                self.assertEqual(policy.resolve_file(secret), secret.resolve())
+
+    def test_aliased_runtime_home_does_not_make_default_output_explicit(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            home = base / "project"
+            home.mkdir()
+            outside = base / "outside"
+            outside.mkdir()
+            source = outside / "score.mid"
+            source.write_bytes(b"MThd")
+            alias = base / "alias"
+            try:
+                _make_directory_link(alias, home)
+                _make_directory_link(home / "output", outside)
+            except OSError as exc:
+                self.skipTest(f"filesystem links are unavailable: {exc}")
+
+            with patch.dict(os.environ, {}, clear=True):
+                policy = discover_mcp_input_policy(layout=_layout(alias))
+                self.assertNotIn(outside.resolve(), policy.allowed_roots)
+                with self.assertRaises(InputPathPolicyError) as caught:
+                    policy.resolve_file(alias / "output" / source.name)
+                self.assertEqual(
+                    caught.exception.code, "input_path.outside_allowed_roots"
+                )
+
     def test_separately_configured_existing_output_is_allowed(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
