@@ -194,6 +194,32 @@ class MusicXMLImportTest(unittest.TestCase):
 
         self.assertEqual(document["schema_version"], 1)
 
+    def test_rejects_fraction_expansion_before_constructing_large_integer(self):
+        for value in ("1e1000000000", "1e-1000000000", "1" * 129):
+            with self.subTest(value=value):
+                payload = MINIMAL.replace("<divisions>1</divisions>",
+                                          f"<divisions>{value}</divisions>")
+                # The budget must be enforced before Fraction receives the
+                # dangerous literal, so a regression cannot allocate it.
+                from fractions import Fraction
+                def guarded_fraction(raw=0, *args, **kwargs):
+                    if raw == value:
+                        self.fail("oversized operand reached Fraction")
+                    return Fraction(raw, *args, **kwargs)
+                with mock.patch("tianlai.musicxml_import.Fraction",
+                                side_effect=guarded_fraction):
+                    with self.assertRaisesRegex(ValueError, "divisions"):
+                        read_musicxml("score.musicxml",
+                                      source_bytes=payload.encode("utf-8"))
+
+    def test_fraction_budget_preserves_reasonable_decimal_and_exponent(self):
+        from fractions import Fraction
+        from tianlai.musicxml_import import _fraction
+
+        self.assertEqual(_fraction("1.25", "duration"), Fraction(5, 4))
+        self.assertEqual(_fraction("1.25e2", "duration"), Fraction(125))
+        self.assertEqual(_fraction("3/8", "duration"), Fraction(3, 8))
+
     def test_imports_concert_pitch_meter_dynamics_chord_tie_and_articulation(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self._write(directory, "clarinet.musicxml", PARTWISE_COMPLEX)
